@@ -1,0 +1,633 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>SecOps Console</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;700&family=Instrument+Sans:wght@400;500;600&display=swap">
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <aside class="rail" aria-label="Modules">
+    <div class="brand">
+      <div class="logo">SC</div>
+      <div class="brand-text">
+        <b>SecOps Console</b>
+        <span>Attack surface &amp; recon</span>
+      </div>
+      <button type="button" class="mobile-menu-btn" id="mobile-menu-btn" aria-expanded="false" aria-controls="rail-nav">
+        ☰ Modules
+      </button>
+    </div>
+
+    <div id="rail-nav" class="rail-nav">
+      <div class="grp">Overview</div>
+      <button type="button" class="nav on" data-view="view-summary" data-label="Risk Summary">
+        <span class="n">◎</span>
+        <span class="t">Risk Summary</span>
+        <span class="dot" data-dot="summary"></span>
+      </button>
+      <button type="button" class="nav" data-view="view-log" data-label="Request Log">
+        <span class="n">≡</span>
+        <span class="t">Request Log</span>
+        <span class="tag" id="nav-log-count">0</span>
+      </button>
+
+      <div class="grp">Reconnaissance</div>
+      <div id="navmods">
+        <button type="button" class="nav" data-view="card-dns" data-mod="dns" data-label="DNS & Email">
+          <span class="n">1</span><span class="t">DNS &amp; Email</span><span class="dot" data-dot="dns"></span>
+        </button>
+        <button type="button" class="nav" data-view="card-subdomains" data-mod="subdomains" data-label="Subdomains">
+          <span class="n">2</span><span class="t">Subdomains</span><span class="dot" data-dot="subdomains"></span>
+        </button>
+        <button type="button" class="nav" data-view="card-rdap" data-mod="rdap" data-label="WHOIS / RDAP">
+          <span class="n">3</span><span class="t">WHOIS / RDAP</span><span class="dot" data-dot="rdap"></span>
+        </button>
+        <button type="button" class="nav" data-view="card-ipinfo" data-mod="ipinfo" data-label="IP, ASN & Geo">
+          <span class="n">4</span><span class="t">IP, ASN &amp; Geo</span><span class="dot" data-dot="ipinfo"></span>
+        </button>
+        <button type="button" class="nav" data-view="card-headers" data-mod="headers" data-label="HTTP Headers">
+          <span class="n">5</span><span class="t">HTTP Headers</span><span class="dot" data-dot="headers"></span>
+        </button>
+        <button type="button" class="nav" data-view="card-tls" data-mod="tls" data-label="SSL / TLS">
+          <span class="n">6</span><span class="t">SSL / TLS</span><span class="dot" data-dot="tls"></span>
+        </button>
+        <button type="button" class="nav" data-view="card-ports" data-mod="ports" data-label="TCP Ports">
+          <span class="n">7</span><span class="t">TCP Ports</span><span class="dot" data-dot="ports"></span>
+        </button>
+        <button type="button" class="nav" data-view="card-exposure" data-mod="exposure" data-label="Web Exposure">
+          <span class="n">8</span><span class="t">Web Exposure</span><span class="dot" data-dot="exposure"></span>
+        </button>
+      </div>
+
+      <div class="grp">Client-side labs</div>
+      <button type="button" class="nav" data-view="card-password" data-label="Password Lab">
+        <span class="n">9</span><span class="t">Password Lab</span><span class="tag">Local</span>
+      </button>
+      <button type="button" class="nav" data-view="card-crypto" data-label="Hash, B64 & JWT">
+        <span class="n">10</span><span class="t">Hash, B64 &amp; JWT</span><span class="tag">Local</span>
+      </button>
+      <button type="button" class="nav" data-view="card-cidr" data-label="CIDR Calculator">
+        <span class="n">11</span><span class="t">CIDR Calculator</span><span class="tag">Local</span>
+      </button>
+      <button type="button" class="nav" data-view="card-ioc" data-label="IOC Extractor">
+        <span class="n">12</span><span class="t">IOC Extractor</span><span class="tag">Local</span>
+      </button>
+
+      <button type="button" class="theme" id="theme-toggle" aria-pressed="false">Switch theme</button>
+    </div>
+  </aside>
+
+  <main>
+    <section class="bar">
+      <form id="scan-form" novalidate>
+        <div class="row">
+          <label class="inp">
+            <span aria-hidden="true">⌕</span>
+            <input
+              id="target-input"
+              name="target"
+              placeholder="Enter a domain or public IP, e.g. example.com or 1.1.1.1"
+              aria-label="Target"
+              autocomplete="off"
+              spellcheck="false"
+              maxlength="253"
+            >
+          </label>
+          <div class="bar-actions">
+            <button type="button" class="btn" id="scan-selected-btn" disabled>Scan selected</button>
+            <button type="submit" class="btn pri" id="run-scan-btn">Run full scan</button>
+            <button type="button" class="btn" id="clear-all-btn">Clear</button>
+            <button type="button" class="btn" id="export-json-btn">Export JSON</button>
+            <button type="button" class="btn" id="print-pdf-btn">Print / PDF</button>
+          </div>
+        </div>
+        <div class="consent">
+          <input type="checkbox" id="port-consent">
+          <label for="port-consent">I own this system or have written permission to test it (required for TCP port scan)</label>
+          <span class="pill" id="active-view-indicator">Viewing: Risk Summary</span>
+        </div>
+        <div id="target-feedback" class="alert alert-error hidden" role="alert" aria-live="polite"></div>
+      </form>
+    </section>
+
+    <section id="print-header" class="print-only">
+      <div class="print-banner">
+        <div class="print-logo">SC</div>
+        <div>
+          <h1>SecOps Console — Attack Surface &amp; Reconnaissance Report</h1>
+          <p id="print-consent" class="print-consent">Use only on systems you own or have written permission to test.</p>
+        </div>
+      </div>
+      <div class="print-meta-grid">
+        <div class="print-meta-item"><small>Target</small><b id="print-target">-</b></div>
+        <div class="print-meta-item"><small>Overall Risk</small><b id="print-rating">-</b></div>
+        <div class="print-meta-item"><small>Generated</small><b id="print-generated">-</b></div>
+      </div>
+    </section>
+
+    <!-- View: Overall Risk Summary -->
+    <div id="view-summary" class="view-stack view-panel">
+      <section class="hero" aria-live="polite">
+        <div class="gauge">
+          <svg width="220" height="220" viewBox="0 0 220 220">
+            <circle cx="110" cy="110" r="92" fill="none" stroke="var(--line)" stroke-width="16"></circle>
+            <circle id="arc" cx="110" cy="110" r="92" fill="none" stroke="var(--accent)" stroke-width="16" stroke-linecap="round" stroke-dasharray="578" stroke-dashoffset="578"></circle>
+          </svg>
+          <div class="c">
+            <b id="summary-score">-</b>
+            <span id="summary-rating">No scan yet</span>
+          </div>
+        </div>
+        <div>
+          <h2>Overall risk summary</h2>
+          <p>Risk rating and top fixes are calculated only from modules that have finished. Open any module below to inspect it on its own.</p>
+          <div class="stats">
+            <div class="stat"><small>Target</small><b id="summary-target">-</b></div>
+            <div class="stat"><small>Modules completed</small><b id="summary-modules">0 of 8</b></div>
+            <div class="stat"><small>Last scan</small><b id="summary-time">-</b></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="sec">
+        <h3>Modules</h3>
+        <div class="grid" id="mods">
+          <button type="button" class="mod" data-jump="card-dns" data-mod="dns">
+            <div class="ic">D</div><b>DNS &amp; Email</b>
+            <span class="st" data-tile-st="dns">Idle</span>
+            <div class="bar2"><i data-tile-pb="dns"></i></div>
+          </button>
+          <button type="button" class="mod" data-jump="card-subdomains" data-mod="subdomains">
+            <div class="ic">S</div><b>Subdomains</b>
+            <span class="st" data-tile-st="subdomains">Idle</span>
+            <div class="bar2"><i data-tile-pb="subdomains"></i></div>
+          </button>
+          <button type="button" class="mod" data-jump="card-rdap" data-mod="rdap">
+            <div class="ic">W</div><b>WHOIS / RDAP</b>
+            <span class="st" data-tile-st="rdap">Idle</span>
+            <div class="bar2"><i data-tile-pb="rdap"></i></div>
+          </button>
+          <button type="button" class="mod" data-jump="card-ipinfo" data-mod="ipinfo">
+            <div class="ic">IP</div><b>IP, ASN &amp; Geo</b>
+            <span class="st" data-tile-st="ipinfo">Idle</span>
+            <div class="bar2"><i data-tile-pb="ipinfo"></i></div>
+          </button>
+          <button type="button" class="mod" data-jump="card-headers" data-mod="headers">
+            <div class="ic">H</div><b>HTTP Headers</b>
+            <span class="st" data-tile-st="headers">Idle</span>
+            <div class="bar2"><i data-tile-pb="headers"></i></div>
+          </button>
+          <button type="button" class="mod" data-jump="card-tls" data-mod="tls">
+            <div class="ic">T</div><b>SSL / TLS</b>
+            <span class="st" data-tile-st="tls">Idle</span>
+            <div class="bar2"><i data-tile-pb="tls"></i></div>
+          </button>
+          <button type="button" class="mod" data-jump="card-ports" data-mod="ports">
+            <div class="ic">P</div><b>TCP Ports</b>
+            <span class="st" data-tile-st="ports">Idle</span>
+            <div class="bar2"><i data-tile-pb="ports"></i></div>
+          </button>
+          <button type="button" class="mod" data-jump="card-exposure" data-mod="exposure">
+            <div class="ic">E</div><b>Web Exposure</b>
+            <span class="st" data-tile-st="exposure">Idle</span>
+            <div class="bar2"><i data-tile-pb="exposure"></i></div>
+          </button>
+        </div>
+      </section>
+
+      <section class="sec">
+        <h3>Top findings &amp; recommended fixes</h3>
+        <div id="summary-findings">
+          <div class="empty">
+            <span class="ic">🛰️</span>
+            <div>No findings yet. Enter a target, then pick a module from the sidebar or choose <b>Run full scan</b>.</div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- View: Request Log -->
+    <section id="view-log" class="panel-card view-panel hidden">
+      <div class="panel-head">
+        <div>
+          <h2>Request Log</h2>
+          <p>Real-time execution record of backend API calls, durations, and error codes.</p>
+        </div>
+        <div class="panel-actions">
+          <button type="button" class="btn sm back-summary-btn">← Summary</button>
+          <button type="button" class="btn sm" id="clear-log-btn">Clear Log</button>
+        </div>
+      </div>
+      <div class="table-wrap table-tall">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Time</th>
+              <th>Module</th>
+              <th>Target</th>
+              <th>Status</th>
+              <th>Duration</th>
+              <th>Detail</th>
+            </tr>
+          </thead>
+          <tbody id="log-table-body">
+            <tr><td colspan="6" class="muted">No requests logged yet.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 1. DNS -->
+    <article id="card-dns" class="panel-card view-panel hidden" data-state="idle" data-module="dns">
+      <div class="panel-head">
+        <div>
+          <h2>1. DNS &amp; Email Security</h2>
+          <p>Queries A, AAAA, MX, NS, TXT, SOA, CNAME, CAA, DNSSEC, SPF, DMARC, and common DKIM selectors.</p>
+        </div>
+        <div class="panel-actions">
+          <button type="button" class="btn sm back-summary-btn">← Summary</button>
+          <button type="button" class="btn sm pri single-scan-btn" data-module="dns">Scan DNS</button>
+          <span class="st" data-role="badge">Idle</span>
+        </div>
+      </div>
+      <div class="panel-meta">
+        <span data-role="source">Source: -</span>
+        <span data-role="timestamp">Timestamp: -</span>
+      </div>
+      <div class="panel-body" data-role="body">
+        <div class="kv-grid">
+          <div class="kv-item"><span class="kv-label">Records</span><span class="kv-value">-</span></div>
+          <div class="kv-item"><span class="kv-label">DNSSEC</span><span class="kv-value">-</span></div>
+          <div class="kv-item"><span class="kv-label">SPF</span><span class="kv-value">-</span></div>
+          <div class="kv-item"><span class="kv-label">DMARC</span><span class="kv-value">-</span></div>
+        </div>
+      </div>
+    </article>
+
+    <!-- 2. Subdomains -->
+    <article id="card-subdomains" class="panel-card view-panel hidden" data-state="idle" data-module="subdomains">
+      <div class="panel-head">
+        <div>
+          <h2>2. Subdomain Discovery</h2>
+          <p>Discovers subdomains from Certificate Transparency logs (crt.sh / Certspotter) and verifies live DNS resolution.</p>
+        </div>
+        <div class="panel-actions">
+          <button type="button" class="btn sm back-summary-btn">← Summary</button>
+          <button type="button" class="btn sm pri single-scan-btn" data-module="subdomains">Scan Subdomains</button>
+          <span class="st" data-role="badge">Idle</span>
+        </div>
+      </div>
+      <div class="panel-meta">
+        <span data-role="source">Source: -</span>
+        <span data-role="timestamp">Timestamp: -</span>
+      </div>
+      <div class="panel-body" data-role="body">
+        <div class="kv-grid">
+          <div class="kv-item"><span class="kv-label">Total Checked</span><span class="kv-value">-</span></div>
+          <div class="kv-item"><span class="kv-label">Live</span><span class="kv-value">-</span></div>
+          <div class="kv-item"><span class="kv-label">No Record</span><span class="kv-value">-</span></div>
+        </div>
+      </div>
+    </article>
+
+    <!-- 3. RDAP -->
+    <article id="card-rdap" class="panel-card view-panel hidden" data-state="idle" data-module="rdap">
+      <div class="panel-head">
+        <div>
+          <h2>3. WHOIS / RDAP</h2>
+          <p>Queries authoritative IANA RDAP registries for registration, expiry, registrar, and nameservers.</p>
+        </div>
+        <div class="panel-actions">
+          <button type="button" class="btn sm back-summary-btn">← Summary</button>
+          <button type="button" class="btn sm pri single-scan-btn" data-module="rdap">Scan RDAP</button>
+          <span class="st" data-role="badge">Idle</span>
+        </div>
+      </div>
+      <div class="panel-meta">
+        <span data-role="source">Source: -</span>
+        <span data-role="timestamp">Timestamp: -</span>
+      </div>
+      <div class="panel-body" data-role="body">
+        <div class="kv-grid">
+          <div class="kv-item"><span class="kv-label">Registrar</span><span class="kv-value">-</span></div>
+          <div class="kv-item"><span class="kv-label">Registered</span><span class="kv-value">-</span></div>
+          <div class="kv-item"><span class="kv-label">Expires</span><span class="kv-value">-</span></div>
+          <div class="kv-item"><span class="kv-label">Days Until Expiry</span><span class="kv-value">-</span></div>
+        </div>
+      </div>
+    </article>
+
+    <!-- 4. IP / ASN -->
+    <article id="card-ipinfo" class="panel-card view-panel hidden" data-state="idle" data-module="ipinfo">
+      <div class="panel-head">
+        <div>
+          <h2>4. IP, ASN &amp; Geolocation</h2>
+          <p>Resolves IP, Team Cymru BGP ASN/ISP, geolocation, and detects CDN edge networks.</p>
+        </div>
+        <div class="panel-actions">
+          <button type="button" class="btn sm back-summary-btn">← Summary</button>
+          <button type="button" class="btn sm pri single-scan-btn" data-module="ipinfo">Scan IP / ASN</button>
+          <span class="st" data-role="badge">Idle</span>
+        </div>
+      </div>
+      <div class="panel-meta">
+        <span data-role="source">Source: -</span>
+        <span data-role="timestamp">Timestamp: -</span>
+      </div>
+      <div class="panel-body" data-role="body">
+        <div class="kv-grid">
+          <div class="kv-item"><span class="kv-label">IP Address</span><span class="kv-value">-</span></div>
+          <div class="kv-item"><span class="kv-label">ASN</span><span class="kv-value">-</span></div>
+          <div class="kv-item"><span class="kv-label">ISP / Org</span><span class="kv-value">-</span></div>
+          <div class="kv-item"><span class="kv-label">Location</span><span class="kv-value">-</span></div>
+        </div>
+      </div>
+    </article>
+
+    <!-- 5. Headers -->
+    <article id="card-headers" class="panel-card view-panel hidden" data-state="idle" data-module="headers">
+      <div class="panel-head">
+        <div>
+          <h2>5. HTTP Security Headers Grader</h2>
+          <p>Inspects HTTP response headers across up to 5 SSRF-checked redirects and grades posture out of 100.</p>
+        </div>
+        <div class="panel-actions">
+          <button type="button" class="btn sm back-summary-btn">← Summary</button>
+          <button type="button" class="btn sm pri single-scan-btn" data-module="headers">Scan Headers</button>
+          <span class="st" data-role="badge">Idle</span>
+        </div>
+      </div>
+      <div class="panel-meta">
+        <span data-role="source">Source: -</span>
+        <span data-role="timestamp">Timestamp: -</span>
+      </div>
+      <div class="panel-body" data-role="body">
+        <div class="kv-grid">
+          <div class="kv-item"><span class="kv-label">Grade</span><span class="kv-value">-</span></div>
+          <div class="kv-item"><span class="kv-label">Score</span><span class="kv-value">-</span></div>
+          <div class="kv-item"><span class="kv-label">Status Code</span><span class="kv-value">-</span></div>
+          <div class="kv-item"><span class="kv-label">Final URL</span><span class="kv-value">-</span></div>
+        </div>
+      </div>
+    </article>
+
+    <!-- 6. TLS -->
+    <article id="card-tls" class="panel-card view-panel hidden" data-state="idle" data-module="tls">
+      <div class="panel-head">
+        <div>
+          <h2>6. SSL / TLS Inspector</h2>
+          <p>Inspects X.509 certificate chain, key algorithm, trust status, and supported TLS 1.0–1.3 versions.</p>
+        </div>
+        <div class="panel-actions">
+          <button type="button" class="btn sm back-summary-btn">← Summary</button>
+          <button type="button" class="btn sm pri single-scan-btn" data-module="tls">Scan TLS</button>
+          <span class="st" data-role="badge">Idle</span>
+        </div>
+      </div>
+      <div class="panel-meta">
+        <span data-role="source">Source: -</span>
+        <span data-role="timestamp">Timestamp: -</span>
+      </div>
+      <div class="panel-body" data-role="body">
+        <div class="kv-grid">
+          <div class="kv-item"><span class="kv-label">Subject CN</span><span class="kv-value">-</span></div>
+          <div class="kv-item"><span class="kv-label">Issuer</span><span class="kv-value">-</span></div>
+          <div class="kv-item"><span class="kv-label">Days Left</span><span class="kv-value">-</span></div>
+          <div class="kv-item"><span class="kv-label">Protocol / Trust</span><span class="kv-value">-</span></div>
+        </div>
+      </div>
+    </article>
+
+    <!-- 7. Ports -->
+    <article id="card-ports" class="panel-card view-panel hidden" data-state="idle" data-module="ports">
+      <div class="panel-head">
+        <div>
+          <h2>7. TCP Port Scanner &amp; Banner Grabber</h2>
+          <p>Probes 25 common TCP service ports with explicit owner/written authorization consent.</p>
+        </div>
+        <div class="panel-actions">
+          <button type="button" class="btn sm back-summary-btn">← Summary</button>
+          <button type="button" class="btn sm pri single-scan-btn" data-module="ports">Scan Ports</button>
+          <span class="st" data-role="badge">Idle</span>
+        </div>
+      </div>
+      <div class="panel-meta">
+        <span data-role="source">Source: -</span>
+        <span data-role="timestamp">Timestamp: -</span>
+      </div>
+      <div class="panel-body" data-role="body">
+        <div class="kv-grid">
+          <div class="kv-item"><span class="kv-label">Ports Checked</span><span class="kv-value">-</span></div>
+          <div class="kv-item"><span class="kv-label">Open</span><span class="kv-value">-</span></div>
+          <div class="kv-item"><span class="kv-label">Closed</span><span class="kv-value">-</span></div>
+          <div class="kv-item"><span class="kv-label">Filtered</span><span class="kv-value">-</span></div>
+        </div>
+      </div>
+    </article>
+
+    <!-- 8. Web Exposure & Files -->
+    <article id="card-exposure" class="panel-card view-panel hidden" data-state="idle" data-module="exposure">
+      <div class="panel-head">
+        <div>
+          <h2>8. Web Exposure &amp; Security Files</h2>
+          <p>Checks RFC 9116 security.txt, robots.txt disallow rules, OIDC discovery, and signature-verified /.env &amp; /.git/HEAD exposure.</p>
+        </div>
+        <div class="panel-actions">
+          <button type="button" class="btn sm back-summary-btn">← Summary</button>
+          <button type="button" class="btn sm pri single-scan-btn" data-module="exposure">Scan Exposure</button>
+          <span class="st" data-role="badge">Idle</span>
+        </div>
+      </div>
+      <div class="panel-meta">
+        <span data-role="source">Source: -</span>
+        <span data-role="timestamp">Timestamp: -</span>
+      </div>
+      <div class="panel-body" data-role="body">
+        <div class="kv-grid">
+          <div class="kv-item"><span class="kv-label">security.txt</span><span class="kv-value">-</span></div>
+          <div class="kv-item"><span class="kv-label">robots.txt</span><span class="kv-value">-</span></div>
+          <div class="kv-item"><span class="kv-label">OIDC Discovery</span><span class="kv-value">-</span></div>
+          <div class="kv-item"><span class="kv-label">Critical Exposures</span><span class="kv-value">-</span></div>
+        </div>
+      </div>
+    </article>
+
+    <!-- 9. Password Lab -->
+    <article id="card-password" class="panel-card view-panel hidden">
+      <div class="panel-head">
+        <div>
+          <h2>9. Password Entropy Lab</h2>
+          <p>Evaluates password strength via zxcvbn, key-space estimate, and optional HIBP k-anonymity check. Password never leaves your browser.</p>
+        </div>
+        <div class="panel-actions">
+          <button type="button" class="btn sm back-summary-btn">← Summary</button>
+          <span class="st done">Client-side</span>
+        </div>
+      </div>
+      <div class="panel-body">
+        <div class="form-group">
+          <label for="pw-input">Password (local only)</label>
+          <input id="pw-input" class="field-input" type="password" placeholder="Type password to test..." autocomplete="off">
+        </div>
+        <div class="inline-group">
+          <div class="form-group flex-1">
+            <label for="pw-hash-type">Crack Assumption Hash Type</label>
+            <select id="pw-hash-type" class="field-input">
+              <option value="bcrypt">bcrypt (cost 10) — 100k/s</option>
+              <option value="SHA-256">SHA-256 (unsalted) — 20 GH/s</option>
+              <option value="MD5">MD5 (unsalted) — 100 GH/s</option>
+              <option value="NTLM">NTLM (MD4) — 200 GH/s</option>
+            </select>
+          </div>
+          <button id="pw-hibp-btn" type="button" class="btn">Check HIBP Breach</button>
+        </div>
+        <div class="kv-grid">
+          <div class="kv-item"><span class="kv-label">zxcvbn Score</span><span id="pw-score" class="kv-value">-</span></div>
+          <div class="kv-item"><span class="kv-label">Key-Space Estimate</span><span id="pw-entropy" class="kv-value">-</span></div>
+          <div class="kv-item"><span class="kv-label">Est. Crack Time</span><span id="pw-crack" class="kv-value">-</span></div>
+          <div class="kv-item"><span class="kv-label">Speed Assumption</span><span id="pw-assumption" class="kv-value">-</span></div>
+        </div>
+        <p id="pw-feedback" class="muted">Enter a password above to analyze locally.</p>
+        <p id="pw-hibp-result" class="muted">HIBP k-anonymity check sends only the first 5 characters of SHA-1.</p>
+      </div>
+    </article>
+
+    <!-- 9. Hash, Base64 & JWT -->
+    <article id="card-crypto" class="panel-card view-panel hidden">
+      <div class="panel-head">
+        <div>
+          <h2>10. Hash, Base64 &amp; JWT Tools</h2>
+          <p>Runs locally in your browser: generate cryptographic hashes, encode/decode Base64, or inspect a JWT.</p>
+        </div>
+        <div class="panel-actions">
+          <button type="button" class="btn sm back-summary-btn">← Summary</button>
+          <span class="st done">Client-side</span>
+        </div>
+      </div>
+      <div class="panel-body">
+        <!-- Sub-tool A: Hashes & HMAC -->
+        <div class="tool-block">
+          <h3 class="tool-title">A. Cryptographic Hash &amp; HMAC-SHA256</h3>
+          <p class="muted">Enter plain text below to compute MD5, SHA-1, SHA-256, SHA-384, SHA-512 (and optional HMAC-SHA256).</p>
+          <div class="form-group">
+            <label for="hash-input">Plain Text Input</label>
+            <textarea id="hash-input" class="field-input" rows="2" placeholder="Type text to hash (e.g. abc)"></textarea>
+          </div>
+          <div class="inline-group">
+            <div class="form-group flex-1">
+              <label for="hmac-key">HMAC-SHA256 Secret Key (optional)</label>
+              <input id="hmac-key" class="field-input" type="text" placeholder="Leave empty if you don't need HMAC">
+            </div>
+            <button id="hash-run-btn" type="button" class="btn pri">Compute Hashes</button>
+          </div>
+          <div id="hash-results" class="hash-list">
+            <p class="muted">Click "Compute Hashes" to see MD5, SHA-1, SHA-256, SHA-384, and SHA-512.</p>
+          </div>
+        </div>
+
+        <hr class="divider">
+
+        <!-- Sub-tool B: Base64 UTF-8 -->
+        <div class="tool-block">
+          <h3 class="tool-title">B. Base64 (UTF-8) Encoder &amp; Decoder</h3>
+          <p class="muted">Use <b>Encode</b> on plain text (e.g. <code>Admin@123</code> → <code>QWRtaW5AMTIz</code>), or <b>Decode</b> on a Base64 string only.</p>
+          <div class="form-group">
+            <label for="b64-input">Text or Base64 String</label>
+            <textarea id="b64-input" class="field-input" rows="2" placeholder="e.g. Admin@123 or QWRtaW5AMTIz"></textarea>
+          </div>
+          <div class="inline-group">
+            <button id="b64-encode-btn" type="button" class="btn pri">Encode to Base64</button>
+            <button id="b64-decode-btn" type="button" class="btn">Decode from Base64</button>
+          </div>
+          <div id="b64-results" class="mono-box">-</div>
+        </div>
+
+        <hr class="divider">
+
+        <!-- Sub-tool C: JWT Decoder -->
+        <div class="tool-block">
+          <h3 class="tool-title">C. JWT Decoder (Unverified)</h3>
+          <p class="muted">Paste a 3-part token (<code>header.payload.signature</code>). Decodes claims and checks <code>exp</code>/<code>nbf</code>/<code>alg: none</code> locally — signature is <b>not</b> verified.</p>
+          <div class="form-group">
+            <label for="jwt-input">JWT Token</label>
+            <textarea id="jwt-input" class="field-input" rows="2" placeholder="Paste eyJ... header.payload.signature"></textarea>
+          </div>
+          <div>
+            <button id="jwt-decode-btn" type="button" class="btn pri">Decode JWT</button>
+          </div>
+          <div id="jwt-results" class="mono-box">-</div>
+        </div>
+      </div>
+    </article>
+
+    <!-- 10. CIDR Calculator -->
+    <article id="card-cidr" class="panel-card view-panel hidden">
+      <div class="panel-head">
+        <div>
+          <h2>11. CIDR Calculator (IPv4 &amp; IPv6)</h2>
+          <p>Computes network, broadcast, masks, usable host range, and host counts (/31 RFC 3021, /32, and IPv6 BigInt).</p>
+        </div>
+        <div class="panel-actions">
+          <button type="button" class="btn sm back-summary-btn">← Summary</button>
+          <span class="st done">Client-side</span>
+        </div>
+      </div>
+      <div class="panel-body">
+        <form id="cidr-form" class="inline-group" novalidate>
+          <div class="form-group flex-1">
+            <label for="cidr-input">CIDR Block</label>
+            <input id="cidr-input" class="field-input" type="text" placeholder="e.g. 192.168.1.0/24 or 2001:db8::/64">
+          </div>
+          <button id="cidr-calc-btn" type="submit" class="btn pri">Calculate CIDR</button>
+        </form>
+        <div id="cidr-error" class="alert alert-error hidden"></div>
+        <div class="kv-grid">
+          <div class="kv-item"><span class="kv-label">Network</span><span id="cidr-network" class="kv-value">-</span></div>
+          <div class="kv-item"><span class="kv-label">Broadcast</span><span id="cidr-broadcast" class="kv-value">-</span></div>
+          <div class="kv-item"><span class="kv-label">Netmask</span><span id="cidr-netmask" class="kv-value">-</span></div>
+          <div class="kv-item"><span class="kv-label">Wildcard Mask</span><span id="cidr-wildcard" class="kv-value">-</span></div>
+          <div class="kv-item"><span class="kv-label">First Usable</span><span id="cidr-first" class="kv-value">-</span></div>
+          <div class="kv-item"><span class="kv-label">Last Usable</span><span id="cidr-last" class="kv-value">-</span></div>
+          <div class="kv-item"><span class="kv-label">Total Hosts</span><span id="cidr-total" class="kv-value">-</span></div>
+          <div class="kv-item"><span class="kv-label">Usable Hosts</span><span id="cidr-usable" class="kv-value">-</span></div>
+        </div>
+        <p id="cidr-note" class="muted"></p>
+      </div>
+    </article>
+
+    <!-- 12. IOC Extractor & Defanger -->
+    <article id="card-ioc" class="panel-card view-panel hidden">
+      <div class="panel-head">
+        <div>
+          <h2>12. IOC Extractor &amp; Defanger</h2>
+          <p>Paste raw logs, alert emails, or threat feeds to extract unique IPs, domains, URLs, CVEs, and file hashes — with safe defanging.</p>
+        </div>
+        <div class="panel-actions">
+          <button type="button" class="btn sm back-summary-btn">← Summary</button>
+          <span class="st done">Client-side</span>
+        </div>
+      </div>
+      <div class="panel-body">
+        <div class="form-group">
+          <label for="ioc-input">Raw Log / Threat Intel Text</label>
+          <textarea id="ioc-input" class="field-input" rows="4" placeholder="Paste logs or defanged IOCs (e.g. Alert from hxxps://evil[.]example/login on 8.8.8.8 CVE-2024-3094)"></textarea>
+        </div>
+        <div class="inline-group">
+          <button id="ioc-extract-btn" type="button" class="btn pri">Extract IOCs</button>
+          <button id="ioc-defang-btn" type="button" class="btn">Defang Output</button>
+        </div>
+        <div id="ioc-results" class="panel-body">
+          <p class="muted">Paste text above and click "Extract IOCs".</p>
+        </div>
+      </div>
+    </article>
+
+    <footer>Use only on systems you own or have written permission to test.</footer>
+  </main>
+
+  <script src="/js/vendor/zxcvbn.js"></script>
+  <script type="module" src="/js/app.js"></script>
+</body>
+</html>
